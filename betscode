@@ -1,0 +1,111 @@
+import asyncio
+import logging
+import sys
+from aiogram import Bot, Dispatcher, html
+from aiogram.client.default import DefaultBotProperties
+from aiogram.enums import ParseMode
+from aiogram.filters import CommandStart, Command
+from aiogram.types import Message
+import pandas as pd
+
+df = pd.read_csv('results.csv')
+
+TOKEN = "7153857690:AAESVzS4Bq_1459mtGdRe55_ks8TBsQE13o"
+
+
+dp = Dispatcher()
+bot = Bot(token=TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+
+ALL_TEAMS = sorted(list(set([df["team_1"][i] for i in df.index] + [df["team_2"][i] for i in df.index])))
+
+
+def get_winrate(team_name):
+    team_games = df.loc[df['team_1'] == team_name] + df.loc[df['team_2'] == team_name]
+    if len(team_games) == 0:
+        raise ValueError("Такой команды не найдено")
+    wins = 0
+    cnt = 0
+    for i in team_games.index:
+        if df["team_1"][i] == team_name:
+            if df["result_1"][i] > df["result_2"][i]:
+                wins += 1
+            cnt += 1
+        elif df["team_2"][i] == team_name:
+            if df["result_2"][i] > df["result_1"][i]:
+                wins += 1
+            cnt += 1
+    return wins / cnt
+
+
+@dp.message(CommandStart())
+async def command_start_handler(message: Message) -> None:
+    await message.answer(
+        f'''Привет, {html.bold(message.from_user.full_name)}!\nЭтот бот позволяет проанализировать шансы на победу команд по CS2. Данные взяты на основе ~2500 матчей.\n
+{html.bold("Cписок команд:")}\n
+- {html.bold("/get_info")} {html.italic("team_name")}\n
+    Узнать винрейт команды\n
+- {html.bold("/all_teams")}\n
+    Список всех команд в базе данных\n
+- {html.bold("/who_wins")} {html.italic("team_name_1, team_name_2")}\n
+    Оценить шансы на победу двух команд\n'''
+    )
+
+
+@dp.message(Command("get_info"))
+async def get_data(message: Message) -> None:
+    team_name = message.text.split(" ")[1]
+    await bot.send_message(message.chat.id, f"Анализирую команду {team_name}...")
+    try:
+        winrate = get_winrate(team_name)
+        await bot.send_message(message.chat.id, f"Winrate команды {team_name}: {winrate}")
+    except ValueError as e:
+        await bot.send_message(message.chat.id, f"Игр команды {team_name} не найдено")
+        return
+
+
+@dp.message(Command("all_teams"))
+async def all_teams(message: Message) -> None:
+    info = f"Все доступные команды:\n {', '.join(ALL_TEAMS)}"
+    if len(info) > 4096:
+        for x in range(0, len(info), 4096):
+            await bot.send_message(message.chat.id, info[x : x + 4096])
+    else:
+        await bot.send_message(message.chat.id, info)
+
+
+@dp.message(Command("who_wins"))
+async def who_wins(message: Message) -> None:
+    team_name_1 = message.text.replace("/who_wins ", "").split(", ")[0]
+    team_name_2 = message.text.replace("/who_wins ", "").split(", ")[1]
+    await bot.send_message(message.chat.id, f"Анализирую шансы побед команд {team_name_1} и {team_name_2}...")
+    try:
+        winrate_1 = get_winrate(team_name_1)
+    except ValueError as e:
+        await bot.send_message(message.chat.id, f"Игр команды {team_name_1} не найдено")
+        return
+    try:
+        winrate_2 = get_winrate(team_name_2)
+    except ValueError as e:
+        await bot.send_message(message.chat.id, f"Игр команды {team_name_2} не найдено")
+        return
+    await bot.send_message(
+        message.chat.id,
+        f"{html.bold("Winrate команд")}\n{team_name_1}: {html.italic(winrate_1)}\n{team_name_2}: {html.italic(winrate_2)}",
+    )
+    await bot.send_message(
+        message.chat.id,
+        f"{html.bold("Шансы побед")}\n{team_name_1}: {html.italic((winrate_1/(winrate_1+winrate_2))*100)}%\n{team_name_2}: {html.italic((winrate_2/(winrate_1+winrate_2))*100)}%",
+    )
+    await bot.send_message(
+        message.chat.id, f"Скорее всего победит {html.bold(team_name_1 if winrate_1 > winrate_2 else team_name_2)}"
+    )
+
+
+async def main() -> None:
+    await dp.start_polling(bot)
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, stream=sys.stdout)
+    asyncio.run(main())
+
