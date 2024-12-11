@@ -1,0 +1,15 @@
+from aiogram.client.default import DefaultBotProperties
+from aiogram.enums import ParseMode
+import os
+import pandas as pd
+import json
+from predictbot.utils import precalculate_elo
+# Выгрузка токена из окружения или из файла с секретом
+TOKEN = os.environ.get("BOT_TOKEN", json.loads(open("secret.json", "r").readline()).get("token"))
+
+df: pd.DataFrame = pd.read_csv('results.csv') # DataFrame с результатами игр
+dp: Dispatcher = Dispatcher()
+bot: Bot = Bot(token=TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+
+ALL_TEAMS: list = sorted(list(set([df["team_1"][i] for i in df.index] + [df["team_2"][i] for i in df.index])))
+ELO = precalculate_elo(df, ALL_TEAMS)
