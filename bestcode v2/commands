@@ -1,0 +1,83 @@
+from aiogram import html
+from aiogram.types import Message
+from aiogram import Bot
+
+from predictbot import ALL_TEAMS, df, ELO
+from predictbot.utils import calculate_winrate
+
+
+async def start_handler(message: Message) -> None:
+    await message.answer(
+        f'''Привет, {html.bold(message.from_user.full_name)}!\nЭтот бот позволяет проанализировать шансы на победу команд по CS2. Данные взяты на основе ~2500 матчей.\n
+{html.bold("Cписок команд:")}\n
+- {html.bold("/get_winrate")} {html.italic("team_name")}\n
+    Узнать винрейт команды\n
+- {html.bold("/get_elo")}\n
+    Узнать ELO команды\n
+- {html.bold("/all_teams")}\n
+    Список всех команд в базе данных\n
+- {html.bold("/who_wins")} {html.italic("team_name_1, team_name_2")}\n
+    Оценить шансы на победу двух команд\n'''
+    )
+
+
+async def get_winrate(bot: Bot, message: Message) -> None:
+    team_name: str = message.text.replace("/get_winrate ", "")  # Название команды - первый аргумент команды
+    await bot.send_message(message.chat.id, f"Анализирую команду {team_name}...")
+    try:
+        winrate: float = calculate_winrate(team_name, df)
+        await bot.send_message(message.chat.id, f"Winrate команды {team_name}: {winrate}")
+    except ValueError as e:
+        await bot.send_message(message.chat.id, f"Игр команды {team_name} не найдено")
+        return
+
+
+async def get_elo(bot: Bot, message: Message) -> None:
+    team_name: str = message.text.replace("/get_elo ", "")  # Название команды - первый аргумент команды
+    if team_name in ELO:
+        await bot.send_message(message.chat.id, f"ELO команды {team_name}: {ELO[team_name]}")
+    else:
+        await bot.send_message(message.chat.id, f"Такая команда не найдена")
+
+
+async def all_teams(bot: Bot, message: Message) -> None:
+    info: str = f"Все доступные команды:\n {', '.join(ALL_TEAMS)}"
+    if len(info) > 4096:  # Максимальная длина сообщений в телеграмме, если больше - делим на несколько
+        for x in range(0, len(info), 4096):
+            await bot.send_message(message.chat.id, info[x : x + 4096])
+    else:
+        await bot.send_message(message.chat.id, info)
+
+
+async def who_wins(bot: Bot, message: Message) -> None:
+    team_name_1: str = message.text.replace("/who_wins ", "").split(", ")[0]  # Аргументы даны через запятую и пробел
+    team_name_2: str = message.text.replace("/who_wins ", "").split(", ")[1]
+    await bot.send_message(message.chat.id, f"Анализирую шансы побед команд {team_name_1} и {team_name_2}...")
+    try:
+        winrate_1: float = calculate_winrate(team_name_1, df)
+    except ValueError as e:
+        await bot.send_message(message.chat.id, f"Игр команды {team_name_1} не найдено")
+        return
+    try:
+        winrate_2: float = calculate_winrate(team_name_2, df)
+    except ValueError as e:
+        await bot.send_message(message.chat.id, f"Игр команды {team_name_2} не найдено")
+        return
+    chance_1: float = ELO[team_name_1] * winrate_1
+    chance_2: float = ELO[team_name_2] * winrate_2
+    await bot.send_message(
+        message.chat.id,
+        f"""
+{html.bold("Статистика")}
+
+{html.bold("Winrate команд:")}
+    {team_name_1}: {html.italic('%.2f' % winrate_1)}
+    {team_name_2}: {html.italic('%.2f' % winrate_2)}
+{html.bold("ELO команд:")}
+    {team_name_1}: {html.italic(ELO[team_name_1])}
+    {team_name_2}: {html.italic(ELO[team_name_2])}
+{html.bold("Шансы побед:")}
+    {team_name_1}: {html.italic('%.2f' % ((chance_1/(chance_2+chance_1))*100))}%
+    {team_name_2}: {html.italic('%.2f' % ((chance_2/(chance_2+chance_1))*100))}%
+    
+Скорее всего победит {html.bold(team_name_1 if chance_1 > chance_2 else team_name_2)}""")
