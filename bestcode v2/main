@@ -1,0 +1,42 @@
+import asyncio
+import logging
+import sys
+from aiogram.filters import CommandStart, Command
+from aiogram.types import Message
+
+from predictbot import dp, bot
+import predictbot.commands as command
+
+# Отображение стартового сообщения
+@dp.message(CommandStart())
+async def command_start_handler(message: Message) -> None:
+    await command.start_handler(message)
+
+# Получение информации о винрейте команды
+@dp.message(Command("get_winrate"))
+async def get_winrate(message: Message) -> None:
+    await command.get_winrate(bot, message)
+
+# Получение информации о ELO команды
+@dp.message(Command("get_elo"))
+async def get_elo(message: Message) -> None:
+    await command.get_elo(bot, message)
+
+# Список всех комманд
+@dp.message(Command("all_teams"))
+async def all_teams(message: Message) -> None:
+    await command.all_teams(bot, message)
+
+# Угадывание исхода матча двух команд
+@dp.message(Command("who_wins"))
+async def who_wins(message: Message) -> None:
+    await command.who_wins(bot, message)
+
+# Запуск бота в асинхронной функции
+async def main() -> None:
+    await dp.start_polling(bot)
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, stream=sys.stdout)
+    asyncio.run(main())
