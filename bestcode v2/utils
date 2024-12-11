@@ -1,0 +1,52 @@
+from pandas import DataFrame
+
+def get_elo_factor(elo: int) -> int: # https://ru.wikipedia.org/wiki/%D0%A0%D0%B5%D0%B9%D1%82%D0%B8%D0%BD%D0%B3_%D0%AD%D0%BB%D0%BE
+    if elo >= 2400: # Сильнейшие игроки
+        return 10
+    elif elo <= 1500: # Слабейшие игроки
+        return 40
+    else: # Средние игроки
+        return 20
+
+
+def get_elo_diff(elo_1: int, elo_2: int) -> float: # Кол-во очков, который наберёт первый в партии со вторым
+    return 1/(1+10*((elo_2-elo_1)/400)) if (1+10*((elo_2-elo_1)/400)) != 0 else 1
+
+
+def precalculate_elo(df: DataFrame, team_list: list) -> dict: # Рассчитать ELO для всех команд
+    ELO: dict = dict((team, 1000) for team in team_list) # Изначально у всех команд 1000 ELO
+    print(ELO)
+    for i in df.index:
+        team_1: str = df["team_1"][i]
+        team_2: str = df["team_2"][i]
+        k_1: int = get_elo_factor(ELO[team_1])
+        k_2: int = get_elo_factor(ELO[team_2])
+        e_1: float = get_elo_diff(ELO[team_1], ELO[team_2])
+        e_2: float = get_elo_diff(ELO[team_2], ELO[team_1])
+        if df["result_1"][i] == df["result_2"][i]: # Ничья - 0.5 очка каждому
+            ELO[team_1] += int(k_1*(0.5 - e_1))
+            ELO[team_2] += int(k_2*(0.5 - e_2))
+        else:
+            s_1 = 1 if df["result_1"][i] > df["result_2"][i] else 0 # 1 очко за победу, 0 за проигрыш
+            s_2 = 1 if df["result_2"][i] > df["result_1"][i] else 0
+            ELO[team_1] += int(k_1*(s_1 - e_1))
+            ELO[team_2] += int(k_2*(s_2 - e_2))
+    return ELO
+
+
+def calculate_winrate(team_name: str, df: DataFrame) -> dict: # Рассчитать винрейт
+    team_games: list = df.loc[df['team_1'] == team_name] + df.loc[df['team_2'] == team_name]
+    if len(team_games) == 0:
+        raise ValueError("Такой команды не найдено") # Если у команды нет игр, то её нет в исходных данных
+    wins: int = 0
+    cnt: int = 0
+    for i in team_games.index: # Для команды считаем общее кол-во игр и побед
+        if df["team_1"][i] == team_name:
+            if df["result_1"][i] > df["result_2"][i]:
+                wins += 1
+            cnt += 1
+        elif df["team_2"][i] == team_name:
+            if df["result_2"][i] > df["result_1"][i]:
+                wins += 1
+            cnt += 1
+    return wins / cnt # Винрейт
